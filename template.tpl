@@ -501,10 +501,19 @@ function first(v) {
   return getType(v) === 'array' ? v[0] : v;
 }
 
+function normalizeEmail(v) {
+  const s = v.trim().toLowerCase();
+  const at = s.lastIndexOf('@');
+  if (at < 1) return s;
+  const domain = s.substring(at + 1);
+  if (domain !== 'gmail.com' && domain !== 'googlemail.com') return s;
+  return s.substring(0, at).split('.').join('') + '@' + domain;
+}
+
 function hashEmail(v) {
   if (getType(v) !== 'string' || v === '') return undefined;
   const s = v.trim().toLowerCase();
-  if (s.indexOf('@') > -1) return sha256Sync(s, { outputEncoding: 'hex' });
+  if (s.indexOf('@') > -1) return sha256Sync(normalizeEmail(s), { outputEncoding: 'hex' });
   if (s.length === 64) {
     for (let i = 0; i < 64; i++) if ('0123456789abcdef'.indexOf(s.charAt(i)) === -1) return undefined;
     return s;
@@ -874,6 +883,16 @@ scenarios:
         ? { statusCode: 200, body: JSON.stringify({ success: true, data: { data: { pid: 'p1', tp: { google_ads: { first: now - 2000, last: now - 1000 }, meta: { first: now - 5000, last: now - 4000 } } } } }) }
         : { statusCode: 404, body: '' })));
     return runCode(mergeData({ platform: 'google_ads', model: 'linear' })).then((r) => assertThat(r).isEqualTo(0.5));
+- name: Gmail addresses are normalized like Google (dots removed, lowercase)
+  code: |-
+    mock('getCookieValues', () => []);
+    mock('getAllEventData', () => ({ user_data: { email_address: ' Jane.Doe@Gmail.com ' } }));
+    mock('sendHttpRequest', (url) => Promise.create((resolve) => resolve(url.indexOf('/ln_ids/documents/em_d6117306485ed0e50afab3ac871e98f81699151f30281527d63ff5f233656c69') > -1
+      ? { statusCode: 200, body: JSON.stringify({ success: true, data: { data: { pid: 'p1' } } }) }
+      : url.indexOf('/ln_profiles/documents/p1') > -1
+        ? { statusCode: 200, body: JSON.stringify({ success: true, data: { data: { pid: 'p1', tp: { meta: { first: now - 2000, last: now - 1000 } } } } }) }
+        : { statusCode: 404, body: '' })));
+    return runCode(mergeData({ platform: 'meta', model: 'linear', noHistory: 'zero' })).then((r) => assertThat(r).isEqualTo(1));
 setup: |-
   const Promise = require('Promise');
   const JSON = require('JSON');
