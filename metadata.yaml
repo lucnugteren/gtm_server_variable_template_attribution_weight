@@ -1,0 +1,5 @@
+homepage: 'https://lucnugteren.com/'
+documentation: 'https://github.com/lucnugteren/gtm_server_variable_template_attribution_weight'
+versions:
+  - sha: 453affbaa51d54f81057675817bd140073215057
+    changeNotes: Initial release.
