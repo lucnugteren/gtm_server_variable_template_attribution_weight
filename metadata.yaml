@@ -1,5 +1,7 @@
 homepage: 'https://lucnugteren.com/'
 documentation: 'https://github.com/lucnugteren/gtm_server_variable_template_attribution_weight'
 versions:
+  - sha: 8a94d098799455f7b7064bb4139e35c5ec9c13b2
+    changeNotes: Normalizes emails like Google before hashing (gmail dots removed).
   - sha: 453affbaa51d54f81057675817bd140073215057
     changeNotes: Initial release.
