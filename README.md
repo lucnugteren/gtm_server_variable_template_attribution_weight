@@ -28,7 +28,9 @@ The direct session does not count. Only the paid channels you tick share the con
 | Last click | 1 for the most recent paid channel, 0 for the rest |
 | Discount | 1 minus the discount for every other paid channel. The shares of all platforms do not add up to 1. |
 
-A platform that was not touched gets 0. When no paid channel was touched within the lookback, or no profile is found, the template returns what you choose under **No profile found** (full credit by default).
+A platform that was not touched gets 0. When the visitor has no analytics consent, no profile is found, or no paid channel was touched within the lookback, the template returns what you choose under **No consent or no profile found**.
+
+**Consent.** The Identity Graph tag only stores touchpoints for visitors who consent, so for everyone else there is no journey to weigh. Instead of giving those orders full credit, set a **default weight**: the average share this platform gets in your consented conversions (for example 0.7 for Google Ads). A touch on a visit where someone rejected cookies is never stored, so a journey with mixed consent still over-credits the channels the visitor did consent on.
 
 ## Installation
 
@@ -53,7 +55,9 @@ A variable cannot see which tag reads it, so every platform needs its own variab
 | Discount per other channel | `0.3333` | Only for the discount model. |
 | Lookback | `30` days | Paid touchpoints older than this are ignored. |
 | Paid channels | | Use the same selection as in the Identity Graph tag. With nothing ticked, every channel except Other paid counts. |
-| No profile found | | Full credit (1) or no credit (0). |
+| Consent check | Auto | Reads `analytics_storage` from `x-ga-gcs` or `consent_settings`. Without consent the variable does no lookup at all. |
+| No consent or no profile found | | Full credit (1), a default weight, or no credit (0). |
+| Default weight | `0.7` | Only for the default weight option: the average share this platform gets among your consenting buyers. |
 | Return | | The weight (0 to 1) or the weighted value. |
 | Value | | The order value or profit to weigh. Only for weighted value. |
 | Email | Event data | Used when the cookie is missing, and to combine the cookie profile with the email profile on the event where they first meet. |
@@ -68,6 +72,7 @@ A variable cannot see which tag reads it, so every platform needs its own variab
 
 ## Limitations
 
+- It only sees visitors who consent. Everyone else gets the default weight.
 - Server GTM only sees visits. A platform's impact through ad views without a click is not counted.
 - Google's data-driven attribution still splits the value you send between Google Ads clicks.
 - The model is rule based. It gives the bidding algorithms a more honest value, not the absolute truth.

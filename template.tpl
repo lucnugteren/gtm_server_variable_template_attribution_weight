@@ -325,13 +325,80 @@ ___TEMPLATE_PARAMETERS___
   },
   {
     "type": "SELECT",
+    "name": "consentMode",
+    "displayName": "Consent check",
+    "macrosInSelect": false,
+    "selectItems": [
+      {
+        "value": "auto",
+        "displayValue": "Auto (x-ga-gcs or consent_settings, analytics_storage)"
+      },
+      {
+        "value": "custom",
+        "displayValue": "Custom value"
+      },
+      {
+        "value": "always",
+        "displayValue": "No check"
+      }
+    ],
+    "simpleValueType": true,
+    "defaultValue": "auto",
+    "alwaysInSummary": true
+  },
+  {
+    "type": "TEXT",
+    "name": "consentValue",
+    "displayName": "Consent value (true/granted)",
+    "simpleValueType": true,
+    "enablingConditions": [
+      {
+        "paramName": "consentMode",
+        "paramValue": "custom",
+        "type": "EQUALS"
+      }
+    ],
+    "alwaysInSummary": true
+  },
+  {
+    "type": "SELECT",
+    "name": "noSignal",
+    "displayName": "Without a consent signal",
+    "macrosInSelect": false,
+    "selectItems": [
+      {
+        "value": "denied",
+        "displayValue": "Treat as denied"
+      },
+      {
+        "value": "granted",
+        "displayValue": "Treat as granted"
+      }
+    ],
+    "simpleValueType": true,
+    "defaultValue": "denied",
+    "enablingConditions": [
+      {
+        "paramName": "consentMode",
+        "paramValue": "auto",
+        "type": "EQUALS"
+      }
+    ],
+    "alwaysInSummary": true
+  },
+  {
+    "type": "SELECT",
     "name": "noHistory",
-    "displayName": "No profile found",
+    "displayName": "No consent or no profile found",
     "macrosInSelect": false,
     "selectItems": [
       {
         "value": "full",
         "displayValue": "Full credit (1)"
+      },
+      {
+        "value": "default",
+        "displayValue": "Default weight"
       },
       {
         "value": "zero",
@@ -340,6 +407,23 @@ ___TEMPLATE_PARAMETERS___
     ],
     "simpleValueType": true,
     "defaultValue": "full",
+    "help": "Used when the visitor has no analytics consent (no lookup is done), or when no profile or no paid touchpoint is found. Default weight: use the average share this platform gets among consenting buyers.",
+    "alwaysInSummary": true
+  },
+  {
+    "type": "TEXT",
+    "name": "defaultWeight",
+    "displayName": "Default weight (0-1)",
+    "simpleValueType": true,
+    "defaultValue": "0.7",
+    "help": "For example the average weight of this platform in your consented conversions.",
+    "enablingConditions": [
+      {
+        "paramName": "noHistory",
+        "paramValue": "default",
+        "type": "EQUALS"
+      }
+    ],
     "alwaysInSummary": true
   },
   {
@@ -411,6 +495,9 @@ const PAID = CHECKED.length ? CHECKED : ALL_PAID.filter((ch) => ch !== 'other_pa
 const LOOKBACK_MS = num(data.lookbackDays, 30) * 86400000;
 const now = getTimestampMillis();
 const ev = getAllEventData();
+
+if (!hasConsent()) return output(noHistory());
+
 const uid = safeId(getCookieValues('__ln_uid')[0]);
 const em = hashEmail(readEmail());
 
@@ -481,7 +568,12 @@ function weight(p) {
 }
 
 function noHistory() {
-  return data.noHistory === 'zero' ? 0 : 1;
+  if (data.noHistory === 'zero') return 0;
+  if (data.noHistory === 'default') {
+    const w = makeNumber(makeString(data.defaultWeight || '').split(',').join('.'));
+    return getType(w) === 'number' && w === w ? Math.min(1, Math.max(0, w)) : 1;
+  }
+  return 1;
 }
 
 function output(w) {
@@ -596,6 +688,16 @@ function storeBase() {
     '/stape-api/' +
     encodeUriComponent(getRequestHeader('x-gtm-api-key'))
   );
+}
+
+function hasConsent() {
+  if (data.consentMode === 'always') return true;
+  if (data.consentMode === 'custom') return data.consentValue === true || data.consentValue === 'true' || data.consentValue === 'granted';
+  const gcs = ev['x-ga-gcs'];
+  if (gcs) return makeString(gcs).charAt(3) === '1';
+  const cs = ev.consent_settings;
+  if (getType(cs) === 'object') return cs.analytics_storage === 'granted' || cs.analytics_storage === true;
+  return data.noSignal === 'granted';
 }
 
 
@@ -866,7 +968,7 @@ scenarios:
 - name: Base64url email hash finds the profile without a cookie
   code: |-
     mock('getCookieValues', () => []);
-    mock('getAllEventData', () => ({ user_data: { sha256_email_address: 'EpYlunNG2FYRm98GP7Uvu32c18tO9XOiizjh9WWalKA' } }));
+    mock('getAllEventData', () => ({ 'x-ga-gcs': 'G111', user_data: { sha256_email_address: 'EpYlunNG2FYRm98GP7Uvu32c18tO9XOiizjh9WWalKA' } }));
     mock('sendHttpRequest', (url) => Promise.create((resolve) => resolve(url.indexOf('/ln_ids/documents/em_129625ba7346d856119bdf063fb52fbb7d9cd7cb4ef573a28b38e1f5659a94a0') > -1
       ? { statusCode: 200, body: JSON.stringify({ success: true, data: { data: { pid: 'p1' } } }) }
       : url.indexOf('/ln_profiles/documents/p1') > -1
@@ -876,7 +978,7 @@ scenarios:
 - name: Base64url hash with - and _ characters decodes correctly
   code: |-
     mock('getCookieValues', () => []);
-    mock('getAllEventData', () => ({ user_data: { sha256_email_address: 'CMfluIshxYtjetES9qAcgssfvuqAK-ssA1JOgtpvwL4' } }));
+    mock('getAllEventData', () => ({ 'x-ga-gcs': 'G111', user_data: { sha256_email_address: 'CMfluIshxYtjetES9qAcgssfvuqAK-ssA1JOgtpvwL4' } }));
     mock('sendHttpRequest', (url) => Promise.create((resolve) => resolve(url.indexOf('/ln_ids/documents/em_08c7e5b88b21c58b637ad112f6a01c82cb1fbeea802beb2c03524e82da6fc0be') > -1
       ? { statusCode: 200, body: JSON.stringify({ success: true, data: { data: { pid: 'p1' } } }) }
       : url.indexOf('/ln_profiles/documents/p1') > -1
@@ -886,20 +988,31 @@ scenarios:
 - name: Gmail addresses are normalized like Google (dots removed, lowercase)
   code: |-
     mock('getCookieValues', () => []);
-    mock('getAllEventData', () => ({ user_data: { email_address: ' Jane.Doe@Gmail.com ' } }));
+    mock('getAllEventData', () => ({ 'x-ga-gcs': 'G111', user_data: { email_address: ' Jane.Doe@Gmail.com ' } }));
     mock('sendHttpRequest', (url) => Promise.create((resolve) => resolve(url.indexOf('/ln_ids/documents/em_d6117306485ed0e50afab3ac871e98f81699151f30281527d63ff5f233656c69') > -1
       ? { statusCode: 200, body: JSON.stringify({ success: true, data: { data: { pid: 'p1' } } }) }
       : url.indexOf('/ln_profiles/documents/p1') > -1
         ? { statusCode: 200, body: JSON.stringify({ success: true, data: { data: { pid: 'p1', tp: { meta: { first: now - 2000, last: now - 1000 } } } } }) }
         : { statusCode: 404, body: '' })));
     return runCode(mergeData({ platform: 'meta', model: 'linear', noHistory: 'zero' })).then((r) => assertThat(r).isEqualTo(1));
+- name: Without consent no lookup is done and the default weight is returned
+  code: |-
+    mock('getAllEventData', () => ({ 'x-ga-gcs': 'G100' }));
+    mock('sendHttpRequest', () => Promise.create((resolve) => resolve({ statusCode: 500, body: '' })));
+    const r = runCode(mergeData({ platform: 'google_ads', noHistory: 'default', defaultWeight: '0,7' }));
+    assertThat(r).isEqualTo(0.7);
+    assertApi('sendHttpRequest').wasNotCalled();
+- name: Default weight is also used as weighted value when no profile is found
+  code: |-
+    mock('getCookieValues', () => []);
+    return runCode(mergeData({ platform: 'google_ads', noHistory: 'default', defaultWeight: '0.7', output: 'value', value: '120' })).then((r) => assertThat(r).isEqualTo(84));
 setup: |-
   const Promise = require('Promise');
   const JSON = require('JSON');
   const getTimestampMillis = require('getTimestampMillis');
   const now = getTimestampMillis();
   mock('getTimestampMillis', () => now);
-  mock('getAllEventData', () => ({}));
+  mock('getAllEventData', () => ({ 'x-ga-gcs': 'G111' }));
   mock('getCookieValues', () => ['4f1c2b3a-0000-4000-8000-000000000001']);
   const base = { storage: 'stape', model: 'linear', lookbackDays: '30', noHistory: 'full', output: 'weight', paid_google_ads: true, paid_meta: true };
   const Object = require('Object');
